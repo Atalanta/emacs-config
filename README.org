@@ -338,11 +338,12 @@ Notes live in =~/roam/=, in their own Git repo.
 
 *** Org Roam
 
-I use three commands daily, bound under =C-c r=:
+I use four commands daily, bound under =C-c r=:
 
 - =C-c r f= - find or create a node
 - =C-c r i= - insert a link to a node
 - =C-c r c= - capture a new node
+- =C-c r j= - open today's journal entry
 
 =org-roam-db-autosync-mode= keeps the link database current.
 
@@ -356,7 +357,8 @@ I use three commands daily, bound under =C-c r=:
     (org-roam-completion-everywhere t)
     :bind (("C-c r f" . org-roam-node-find)
            ("C-c r i" . org-roam-node-insert)
-           ("C-c r c" . org-roam-capture))
+           ("C-c r c" . org-roam-capture)
+           ("C-c r j" . org-roam-dailies-goto-today))
     :config
     (org-roam-db-autosync-mode))
 #+end_src
@@ -402,8 +404,7 @@ One file per day in =~/roam/journal/=, titled with the full date.
     :ensure nil                      ; ships with org-roam
     :after org-roam
     :custom
-    (org-roam-dailies-directory "journal/")
-    :bind ("C-c r j" . org-roam-dailies-goto-today))
+    (org-roam-dailies-directory "journal/"))
 #+end_src
 
 **** Capture template
