@@ -321,11 +321,15 @@ Wrap long lines at word boundaries with =visual-line-mode=. Add an =org-tempo= s
 
 =org-cdlatex-mode= ships with Org and makes LaTeX quick to type: =`a= gives =\alpha=, =C-c {= inserts an environment, and =TAB= expands short templates. It needs the =cdlatex= package, which in turn uses =texmathp= from AUCTeX to tell when the cursor is in maths.
 
+Write inline maths as =\(...\)= and display maths as =\[...\]=, as the Org manual recommends. =$= only counts as maths under narrow rules about the characters around it. Typing a symbol such as =`a= outside maths wraps it, and cdlatex wraps it in =$...$= unless told to use =\(...\)=.
+
 =C-c C-x C-l= previews the LaTeX fragments in a buffer as images. home-manager installs =latex= and =dvisvgm= (=config/z=). dvisvgm makes SVG, which stays sharp at any zoom on a Retina screen.
 
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-org-mode.el"
   (use-package cdlatex
     :ensure t
+    :custom
+    (cdlatex-use-dollar-to-ensure-math nil)
     :hook (org-mode . org-cdlatex-mode))
 
   (with-eval-after-load 'org
