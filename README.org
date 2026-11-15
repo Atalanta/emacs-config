@@ -419,7 +419,6 @@ Each capture appends a heading to the day's file.
                     "#+title: %<%A %d %B %Y>\n"))))
 #+end_src
 
-*** Make available
 *** The sns-roam bridge
 
 Claude reads and edits the slipbox through =sns-roam=. When
@@ -457,6 +456,7 @@ straight after a restart.
     (autoload 'sns-roam-meeting-note "sns-roam-api" nil t))
 #+end_src
 
+*** Make available
 
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-knowledge-base.el"
 (provide 'sns-knowledge-base)
