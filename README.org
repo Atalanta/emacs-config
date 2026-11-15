@@ -646,6 +646,57 @@ ESS (Emacs Speaks Statistics) supports R: REPL, code evaluation, and documentati
     (setq ess-ask-for-ess-directory nil))
 #+end_src
 
+*** Z specifications
+
+Z specs are LaTeX files that load =fuzz.sty=. Nix installs the =fuzz= typechecker and a texlive that renders =fuzz.sty= (=config/z= in the home-manager repo). AUCTeX edits the LaTeX. =C-c C-c= offers =LatexMk= to build the PDF and =Fuzz= to typecheck in a compilation buffer.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
+  (use-package auctex
+    :ensure t
+    :defer t
+    :config
+    (setq TeX-PDF-mode t)
+    (with-eval-after-load 'tex
+      (add-to-list 'TeX-command-list
+                   '("LatexMk" "latexmk -pdf -interaction=nonstopmode %s"
+                     TeX-run-TeX nil t :help "Build the PDF with latexmk"))
+      (add-to-list 'TeX-command-list
+                   '("Fuzz" "fuzz %s" TeX-run-compile nil t
+                     :help "Typecheck the Z spec with fuzz"))))
+#+end_src
+
+Flycheck runs fuzz on save and underlines each error. fuzz reports errors as ="file", line N: message=. The type details follow on indented lines, so the pattern adds them to the message. The checker turns itself on only in buffers that load =fuzz.sty=, so other LaTeX files are left alone.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
+  (defun sns-z-spec-buffer-p ()
+    "Return non-nil if this buffer loads fuzz.sty."
+    (save-excursion
+      (goto-char (point-min))
+      (re-search-forward "\\\\usepackage{fuzz}" nil t)))
+
+  (with-eval-after-load 'flycheck
+    (flycheck-define-checker z-fuzz
+      "Typecheck a Z specification with Spivey's fuzz."
+      :command ("fuzz" source-inplace)
+      :error-patterns
+      ((error line-start "\"" (file-name) "\", line " line ": "
+              (message (one-or-more not-newline)
+                       (zero-or-more "\n" (any " >")
+                                     (one-or-more not-newline)))
+              line-end))
+      :modes (latex-mode LaTeX-mode)
+      :predicate sns-z-spec-buffer-p))
+
+  (defun sns-z-spec-setup ()
+    "Typecheck Z specs with fuzz as you edit."
+    (when (sns-z-spec-buffer-p)
+      (require 'flycheck)
+      (flycheck-mode 1)
+      (flycheck-select-checker 'z-fuzz)))
+
+  (add-hook 'LaTeX-mode-hook #'sns-z-spec-setup)
+#+end_src
+
 *** Make available
 
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el"
