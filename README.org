@@ -94,10 +94,13 @@ GNU ELPA holds GPL-licensed packages. MELPA holds the rest, including Org Roam a
 
 GUI Emacs on macOS doesn't inherit shell environment variables. =exec-path-from-shell= imports them so Emacs can find tools like Git. Only run it under a window system; on a Linux terminal Emacs the environment is already correct.
 
+By default it copies only =PATH= and =MANPATH=. It also copies =DOTNET_ROOT=, which .NET global tools such as FsAutoComplete need to find the runtime in the Nix store.
+
 #+begin_src emacs-lisp :tangle "init.el"
 (use-package exec-path-from-shell
   :ensure t
   :config
+  (add-to-list 'exec-path-from-shell-variables "DOTNET_ROOT")
   (when (memq window-system '(mac ns x))
     (exec-path-from-shell-initialize)))
 #+end_src
@@ -718,6 +721,34 @@ Flycheck runs fuzz on save and underlines each error. fuzz reports errors as ="f
       (flycheck-select-checker 'z-fuzz)))
 
   (add-hook 'LaTeX-mode-hook #'sns-z-spec-setup)
+#+end_src
+
+*** F#
+
+=fsharp-ts-mode= is a tree-sitter mode for F#. This follows its Quick Start: eglot connects it to FsAutoComplete, and its companion modes add a REPL (F# Interactive), =dotnet= commands, type-signature overlays and a documentation panel. Clojure keeps lsp-mode, as its guide recommends. Each language uses the client its tools are built for.
+
+FsAutoComplete comes from =dotnet tool install --global fsautocomplete=, as its README documents, and the .NET 10 SDK from home-manager (=config/dotnet=). So the mode uses the global install and never installs a server itself. eglot uses =completion-at-point=, so company is turned on here; lsp-mode does that for itself in Clojure buffers.
+
+The mode needs two grammars, =fsharp= and =fsharp-signature=, pinned to the release its highlighting is written for. Install them once with =M-x fsharp-ts-mode-install-grammars=.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
+  (use-package fsharp-ts-mode
+    :ensure t
+    :custom
+    (fsharp-ts-eglot-server-install-dir nil)
+    (fsharp-ts-eglot-auto-install nil)
+    (fsharp-ts-guess-indent-offset t)
+    :hook ((fsharp-ts-mode . fsharp-ts-repl-minor-mode)
+           (fsharp-ts-mode . fsharp-ts-dotnet-mode)
+           (fsharp-ts-mode . eglot-ensure)
+           (fsharp-ts-mode . company-mode)
+           (fsharp-ts-mode . prettify-symbols-mode))
+    :config
+    (require 'fsharp-ts-eglot)
+    (require 'fsharp-ts-lens)
+    (require 'fsharp-ts-info)
+    (add-hook 'fsharp-ts-mode-hook #'fsharp-ts-lens-mode)
+    (add-hook 'fsharp-ts-mode-hook #'fsharp-ts-info-mode))
 #+end_src
 
 *** Make available
