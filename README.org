@@ -217,7 +217,7 @@ Each module installs and configures a related group of packages.
 
 *** Theme
 
-=ef-themes= are modern and readable. =ef-cherie= is the default. Load the
+=ef-themes= are modern and readable. =ef-frost= is the default. Load the
 theme only in a graphical frame. Under =emacs -nw= (e.g. in tmux over
 Ghostty) leave the faces unset so the terminal's own colours show through.
 
@@ -227,7 +227,7 @@ Ghostty) leave the faces unset so the terminal's own colours show through.
   :ensure t
   :config
   (when (display-graphic-p)
-    (load-theme 'ef-cherie t)))
+    (load-theme 'ef-frost t)))
 #+end_src
 
 *** Fonts and font resizing
