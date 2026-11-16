@@ -740,7 +740,7 @@ Flycheck runs fuzz on save and underlines each error. fuzz reports errors as ="f
 
 FsAutoComplete comes from =dotnet tool install --global fsautocomplete=, as its README documents, and the .NET 10 SDK from home-manager (=config/dotnet=). So the mode uses the global install and never installs a server itself. eglot uses =completion-at-point=, so company is turned on here; lsp-mode does that for itself in Clojure buffers.
 
-The mode needs two grammars, =fsharp= and =fsharp-signature=, pinned to the release its highlighting is written for. Install them once with =M-x fsharp-ts-mode-install-grammars=.
+The mode needs two grammars, =fsharp= and =fsharp-signature=, pinned to the release its highlighting is written for. =fsharp-ts-mode-install-grammars= builds only the ones that are missing, so calling it whenever the mode loads costs nothing once they exist. That covers a new machine, a deleted =tree-sitter= directory or an Emacs upgrade, without the mode's own install prompt. =C-u M-x fsharp-ts-mode-install-grammars= rebuilds both.
 
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
   (use-package fsharp-ts-mode
@@ -755,6 +755,7 @@ The mode needs two grammars, =fsharp= and =fsharp-signature=, pinned to the rele
            (fsharp-ts-mode . company-mode)
            (fsharp-ts-mode . prettify-symbols-mode))
     :config
+    (fsharp-ts-mode-install-grammars)
     (require 'fsharp-ts-eglot)
     (require 'fsharp-ts-lens)
     (require 'fsharp-ts-info)
