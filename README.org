@@ -96,12 +96,15 @@ GUI Emacs on macOS doesn't inherit shell environment variables. =exec-path-from-
 
 By default it copies only =PATH= and =MANPATH=. It also copies =DOTNET_ROOT=, which .NET global tools such as FsAutoComplete need to find the runtime in the Nix store.
 
+home-manager's session file sets =__HM_SESS_VARS_SOURCED= and skips itself when that is already set. Emacs started from an older terminal inherits the guard, so the shell =exec-path-from-shell= starts would skip the file and report the old environment. Clear the guard first, so Emacs always gets the current environment however it was started.
+
 #+begin_src emacs-lisp :tangle "init.el"
 (use-package exec-path-from-shell
   :ensure t
   :config
   (add-to-list 'exec-path-from-shell-variables "DOTNET_ROOT")
   (when (memq window-system '(mac ns x))
+    (setenv "__HM_SESS_VARS_SOURCED" nil)
     (exec-path-from-shell-initialize)))
 #+end_src
 
