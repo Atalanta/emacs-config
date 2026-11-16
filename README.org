@@ -72,6 +72,14 @@ On machines where I use Nix, add the Nix profile to Emacs's =PATH=:
 (setup-nix-path)
 #+end_src
 
+Nix installs Info manuals, such as the Guile manual, in =~/.nix-profile/share/info=. Emacs searches that directory only when started as =~/.nix-profile/bin/emacs=, and the copy of =Emacs.app= that home-manager puts in =~/Applications= starts from somewhere else. Add the directory explicitly, after the ones Emacs finds itself.
+
+#+begin_src emacs-lisp :tangle "init.el"
+(with-eval-after-load 'info
+  (add-to-list 'Info-additional-directory-list
+               (expand-file-name "~/.nix-profile/share/info/")))
+#+end_src
+
 ** Trust the Zscaler proxy
 On the work Mac, Zscaler re-signs HTTPS connections with its own root. Emacs checks certificates with GnuTLS against =gnutls-trustfiles=, and the only default file on macOS, =/etc/ssl/cert.pem=, lacks that root. Every HTTPS connection then raises a Network Security Manager prompt. A prompt from a Lisp thread deadlocks Emacs. home-manager builds =~/.pki/zscaler/ca-bundle.pem= from the public CAs, minus the compromised eMudhra roots, plus the Zscaler root. Use it when it exists, so the personal machine keeps the defaults.
 
@@ -509,7 +517,7 @@ Language support and tooling for the languages I use.
 
 *** Lisp
 
-Emacs Lisp and Clojure are my main Lisps. Both need paren-aware editing.
+Emacs Lisp, Clojure and Guile Scheme are my Lisps. All three need paren-aware editing.
 
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
 ;;; -*- lexical-binding: t -*-
@@ -519,13 +527,15 @@ Emacs Lisp and Clojure are my main Lisps. Both need paren-aware editing.
     :ensure t
     :hook ((emacs-lisp-mode
 	    clojure-mode
-	    lisp-mode) . paredit-mode))
+	    lisp-mode
+	    scheme-mode) . paredit-mode))
 
   (use-package rainbow-delimiters
     :ensure t
     :hook ((emacs-lisp-mode
 	    clojure-mode
-	    lisp-mode) . rainbow-delimiters-mode))
+	    lisp-mode
+	    scheme-mode) . rainbow-delimiters-mode))
 #+end_src
 
 **** Clojure
@@ -605,6 +615,24 @@ lsp-treemacs shows the language server's view of the code as trees in a side win
     :ensure t
     :custom
     (treemacs-space-between-root-nodes nil))
+#+end_src
+
+**** Guile
+
+Geiser runs Guile as a REPL and connects =scheme-mode= buffers to it, for evaluation, completion and documentation. =geiser-guile= is its Guile backend and installs Geiser with it. It runs =guile= from =PATH=, which home-manager provides along with the Guile manual, so =C-c C-d i= opens the manual entry for the symbol at point.
+
+Completion comes through =completion-at-point=, so company is turned on in Scheme buffers and the Geiser REPL. =flycheck-guile= runs =guild compile= on the buffer and shows Guile's warnings and errors, once flycheck is on.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
+  (use-package geiser-guile
+    :ensure t
+    :hook ((scheme-mode . company-mode)
+           (scheme-mode . flycheck-mode)
+           (geiser-repl-mode . company-mode)))
+
+  (use-package flycheck-guile
+    :ensure t
+    :after (flycheck geiser-guile))
 #+end_src
 
 *** Magit
