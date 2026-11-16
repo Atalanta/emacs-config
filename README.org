@@ -156,6 +156,17 @@ Re-enable =upcase-region= and =downcase-region=, which Emacs disables by default
 (put 'downcase-region 'disabled nil)
 #+end_src
 
+** Trust my own directories
+
+Some features run code from a file just because it is open. Flymake is the main one: checking an Emacs Lisp file byte-compiles it, which expands its macros. Emacs 31 lets flymake run a backend only in =trusted-content=, unless the backend is marked always safe, so eglot's diagnostics stay off everywhere else. Trust the directories that hold my own repos, notes and config.
+
+#+begin_src emacs-lisp :tangle "init.el"
+(setq trusted-content '("~/Developer/"
+                        "~/roam/"
+                        "~/.emacs.d/"
+                        "~/.config/home-manager/"))
+#+end_src
+
 ** Import modules
 Modules live in =sns-emacs-modules/=. Add it to the load path.
 
