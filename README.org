@@ -658,6 +658,29 @@ Dockerfile and YAML support.
 
 
 
+*** TypeScript
+
+TypeScript and TSX use Emacs's built-in =typescript-ts-mode= and =tsx-ts-mode=. These are tree-sitter modes. The NixOS Emacs wrapper gets the =typescript= and =tsx= grammars from home-manager (=config/packages=); on an Emacs without those grammars, opening a file uses Emacs's built-in grammar installer, which asks first.
+
+Eglot connects to =typescript-language-server= from home-manager, which bundles TypeScript and Node so no project or global npm install is needed. The mode maps =.ts=, =.mts=, =.cts= and =.tsx= files, including =.d.ts= declarations. As with F#, Eglot completes through =completion-at-point=, so company is enabled in these buffers; flymake shows its diagnostics. Indentation is two spaces, not tabs.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
+  (defun sns-typescript-setup ()
+    "Use spaces for TypeScript indentation."
+    (setq-local indent-tabs-mode nil))
+
+  (use-package typescript-ts-mode
+    :ensure nil
+    :init
+    (add-to-list 'auto-mode-alist '("\\.\\(?:ts\\|mts\\|cts\\)\\'" . typescript-ts-mode))
+    (add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
+    :hook ((typescript-ts-base-mode . sns-typescript-setup)
+           (typescript-ts-mode . eglot-ensure)
+           (typescript-ts-mode . company-mode)
+           (tsx-ts-mode . eglot-ensure)
+           (tsx-ts-mode . company-mode)))
+#+end_src
+
 *** Rust and Golang
 
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
