@@ -386,12 +386,13 @@ Notes live in =~/roam/=, in their own Git repo.
 
 *** Org Roam
 
-I use four commands daily, bound under =C-c r=:
+My Roam commands are bound under =C-c r=:
 
 - =C-c r f= - find or create a node
 - =C-c r i= - insert a link to a node
 - =C-c r c= - capture a new node
 - =C-c r j= - open today's journal entry
+- =C-c r o= - capture an open loop
 
 =org-roam-db-autosync-mode= keeps the link database current.
 
@@ -406,15 +407,17 @@ I use four commands daily, bound under =C-c r=:
     :bind (("C-c r f" . org-roam-node-find)
            ("C-c r i" . org-roam-node-insert)
            ("C-c r c" . org-roam-capture)
-           ("C-c r j" . org-roam-dailies-goto-today))
+           ("C-c r j" . org-roam-dailies-goto-today)
+           ("C-c r o" . sns-roam-capture-open-loop))
     :config
     (org-roam-db-autosync-mode))
 #+end_src
 
 **** Capture template
 
-Ahrens-flavoured atomic notes. The title is the *claim*, not the
-topic. =KIND= drives review: =permanent= (your idea, in your own
+Ahrens-flavoured atomic notes. For a claim note, the title is the
+*claim*. Idea and work captures use descriptive titles. =KIND=
+drives review: =permanent= (your idea, in your own
 words, earns its place), =literature= (somebody else's idea you've
 restated), =fleeting= (rough capture for later distillation).
 =SOURCE= is mandatory for literature notes; left empty otherwise.
@@ -439,7 +442,47 @@ restated), =fleeting= (rough capture for later distillation).
            :target (file+head
                     "%<%Y%m%d%H%M%S>-${slug}.org"
                     ":PROPERTIES:\n:ID:       ${id}\n:CREATED:  %U\n:KIND:     fleeting\n:END:\n#+title: ${title}\n\n")
+           :unnarrowed t)
+          ("o" "open loop" plain
+           "%i%?"
+           :target (file+head
+                    "%<%Y%m%d%H%M%S>-${slug}.org"
+                    ":PROPERTIES:\n:ID:          ${id}\n:CREATED:     %U\n:KIND:        fleeting\n:LOOP:        incubating\n:NEXT_ACTION: %^{Next action (optional)}\n:END:\n#+title: ${title}\n\n")
            :unnarrowed t)))
+#+end_src
+
+**** Open loops
+
+=C-c r o= asks for a title and an optional next action, then opens a
+free-text capture. Press Return to leave the next action blank. Selected
+text prefills the body, with the cursor after it. =C-c C-c= saves;
+=C-c C-k= aborts.
+
+New loops have =KIND: fleeting= and =LOOP: incubating=. =DIATAXIS= stays
+unset. The =o= template is also available through =C-c r c=.
+
+=LOOP= is independent of the note's kind and document form. Its values are
+=incubating=, =active=, =waiting= and =closed=. A note without the property
+has no tracked loop. =NEXT_ACTION= is optional. A view can display the
+title, loop state, next action and creation date from these properties.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-knowledge-base.el"
+  (with-eval-after-load 'org
+    (setf (alist-get "LOOP_ALL" org-global-properties nil nil #'equal)
+          "incubating active waiting closed"))
+
+  (defun sns-roam-capture-open-loop ()
+    "Capture a new incubating open loop, prefilling any selected text."
+    (interactive)
+    (require 'org-roam)
+    (let* ((org-capture-initial
+            (when (use-region-p)
+              (buffer-substring-no-properties (region-beginning) (region-end))))
+           (title (string-trim (read-string "Open loop title: "))))
+      (when (string-empty-p title)
+        (user-error "An open loop needs a title"))
+      (org-roam-capture- :keys "o"
+                         :node (org-roam-node-create :title title))))
 #+end_src
 
 *** Daily journal
