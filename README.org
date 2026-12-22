@@ -878,6 +878,8 @@ The mode needs two grammars, =fsharp= and =fsharp-signature=, pinned to the rele
 
 In buffers that explicitly open =Sprout=, give =describe=, =context=, and =it= distinct faces at the head of their computation-expression blocks. The hooks =beforeEach= and =afterEach= and the =pending= marker share one face, and Sprout's built-in assertions (=shouldEqual=, =shouldNotEqual=, =shouldBeTrue=, =shouldBeFalse=) get another, whether called directly or at the end of a =|>= pipeline. Strings and ordinary uses of those names retain the standard F# highlighting.
 
+An empty ={}= parses as an error node, so neither RET nor =newline-and-indent= can indent it. In those buffers, RET inside a fresh ={}= after =describe=, =context= or =it= puts point on a blank line one =fsharp-ts-indent-offset= deeper than the opener's line, with the closing brace on its own line at the opener's indentation. Everywhere else RET does whatever it normally does.
+
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
   (defun sns-fsharp-sprout-buffer-p ()
     "Return non-nil if this F# buffer opens Sprout."
@@ -923,6 +925,41 @@ In buffers that explicitly open =Sprout=, give =describe=, =context=, and =it= d
       (treesit-font-lock-recompute-features '(sprout))
       (font-lock-flush)))
 
+  (defun sns-fsharp-sprout-fresh-block-indentation ()
+    "Return the opener's indentation if point is inside a fresh Sprout {}."
+    (and (eq (char-before) ?{)
+         (eq (char-after) ?})
+         (not (nth 8 (syntax-ppss)))
+         (save-excursion
+           (ignore-errors
+             (backward-char)
+             (backward-sexp)
+             (skip-chars-backward "$@")
+             (backward-sexp)
+             (and (looking-at-p "\\_<\\(?:describe\\|context\\|it\\)\\_>")
+                  (current-indentation))))))
+
+  (defvar-keymap sns-fsharp-sprout-mode-map
+    "RET" #'sns-fsharp-sprout-newline)
+
+  (define-minor-mode sns-fsharp-sprout-mode
+    "Open fresh Sprout describe, context and it blocks with RET.")
+
+  (defun sns-fsharp-sprout-newline ()
+    "Open a fresh Sprout block onto its own lines, or run the usual RET."
+    (interactive)
+    (if-let* ((column (sns-fsharp-sprout-fresh-block-indentation)))
+        (progn
+          (insert "\n" (make-string (+ column fsharp-ts-indent-offset) ?\s))
+          (save-excursion (insert "\n" (make-string column ?\s))))
+      (let ((sns-fsharp-sprout-mode nil))
+        (call-interactively (key-binding (kbd "RET"))))))
+
+  (defun sns-fsharp-sprout-editing ()
+    "Turn on Sprout block editing in buffers that open Sprout."
+    (when (sns-fsharp-sprout-buffer-p)
+      (sns-fsharp-sprout-mode 1)))
+
   (use-package fsharp-ts-mode
     :ensure t
     :custom
@@ -934,6 +971,7 @@ In buffers that explicitly open =Sprout=, give =describe=, =context=, and =it= d
            (fsharp-ts-mode . eglot-ensure)
            (fsharp-ts-mode . company-mode)
            (fsharp-ts-mode . sns-fsharp-sprout-font-lock)
+           (fsharp-ts-mode . sns-fsharp-sprout-editing)
            (fsharp-ts-mode . prettify-symbols-mode))
     :config
     (fsharp-ts-mode-install-grammars)
