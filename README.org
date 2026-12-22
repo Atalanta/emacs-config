@@ -694,6 +694,23 @@ The REPL has its own major mode. Enable Paredit and rainbow delimiters there too
     :after (flycheck geiser-guile))
 #+end_src
 
+**** Guile-spec
+
+Guile-spec's =describe=, =context=, and =it= each take a heading followed by a body. Teach Scheme mode to indent those bodies and use spaces for indentation in =*-spec.scm= files.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el"
+  (dolist (form '(describe context it))
+    (put form 'scheme-indent-function 1))
+
+  (defun sns-scheme-spec-use-spaces ()
+    "Use spaces for indentation in Scheme spec files."
+    (when (and buffer-file-name
+               (string-suffix-p "-spec.scm" buffer-file-name))
+      (setq-local indent-tabs-mode nil)))
+
+  (add-hook 'scheme-mode-hook #'sns-scheme-spec-use-spaces)
+#+end_src
+
 *** Magit
 
 Magit is an interface for Git.
