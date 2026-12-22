@@ -578,7 +578,8 @@ Emacs Lisp, Clojure and Guile Scheme are my Lisps. All three need paren-aware ed
     :hook ((emacs-lisp-mode
 	    clojure-mode
 	    lisp-mode
-	    scheme-mode) . rainbow-delimiters-mode))
+	    scheme-mode
+	    geiser-repl-mode) . rainbow-delimiters-mode))
 #+end_src
 
 **** Clojure
@@ -662,16 +663,31 @@ lsp-treemacs shows the language server's view of the code as trees in a side win
 
 **** Guile
 
-Geiser runs Guile as a REPL and connects =scheme-mode= buffers to it, for evaluation, completion and documentation. =geiser-guile= is its Guile backend and installs Geiser with it. It runs =guile= from =PATH=, which home-manager provides along with the Guile manual, so =C-c C-d i= opens the manual entry for the symbol at point.
+Geiser runs Guile as a REPL and connects =scheme-mode= buffers to it, for evaluation, completion and documentation. =geiser-guile= installs Geiser and is the only enabled backend. It runs =guile= from =PATH=. With the Guile Info manual installed, =C-c C-d i= opens the manual entry for the symbol at point.
 
 Completion comes through =completion-at-point=, so company is turned on in Scheme buffers and the Geiser REPL. =flycheck-guile= runs =guild compile= on the buffer and shows Guile's warnings and errors, once flycheck is on.
 
+The REPL has its own major mode. Enable Paredit and rainbow delimiters there too, but leave =RET= to Geiser even if Paredit binds it in source buffers.
+
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
+  (defun sns-geiser-repl-setup-paredit ()
+    "Enable Paredit in the REPL and let Geiser handle RET."
+    (paredit-mode 1)
+    (let ((map (copy-keymap paredit-mode-map)))
+      (define-key map (kbd "RET") nil)
+      (setq-local minor-mode-overriding-map-alist
+                  (cons (cons 'paredit-mode map)
+                        (assq-delete-all 'paredit-mode
+                                         (copy-sequence minor-mode-overriding-map-alist))))))
+
   (use-package geiser-guile
     :ensure t
+    :custom
+    (geiser-active-implementations '(guile))
     :hook ((scheme-mode . company-mode)
            (scheme-mode . flycheck-mode)
-           (geiser-repl-mode . company-mode)))
+           (geiser-repl-mode . company-mode)
+           (geiser-repl-mode . sns-geiser-repl-setup-paredit)))
 
   (use-package flycheck-guile
     :ensure t
@@ -1091,4 +1107,3 @@ Provisioned for future use when the agent-roam interface lands.
 
   (provide 'sns-emacs-api)
 #+end_src
-
