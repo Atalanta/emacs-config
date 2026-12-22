@@ -90,11 +90,12 @@ On the work Mac, Zscaler re-signs HTTPS connections with its own root. Emacs che
 #+end_src
 
 ** Set up package archives
-GNU ELPA holds GPL-licensed packages. MELPA holds the rest, including Org Roam and Magit.
+GNU ELPA holds GPL-licensed packages. Eat is available from NonGNU ELPA, which must be listed because this setting replaces Emacs's default archives. MELPA provides packages such as Org Roam and Magit.
 
 #+begin_src emacs-lisp :tangle "init.el"
 (setq package-archives
       '(("gnu-elpa" . "https://elpa.gnu.org/packages/")
+        ("nongnu" . "https://elpa.nongnu.org/nongnu/")
         ("melpa" . "https://melpa.org/packages/")))
 #+end_src
 
@@ -118,15 +119,17 @@ home-manager's session file sets =__HM_SESS_VARS_SOURCED= and skips itself when 
 
 ** Use zsh as the shell
 
-Use zsh for shell buffers and vterm. Fall back to bash where zsh isn't installed.
+Use zsh for shell buffers and standalone Eat sessions. Fall back to bash where zsh isn't installed. In Eshell, Eat is the terminal underneath visual commands, so full-screen programs don't need a separate Term buffer. =M-x eat= still opens a standalone terminal.
 
 #+begin_src emacs-lisp :tangle "init.el"
   (setq shell-file-name (or (executable-find "zsh")
                              (executable-find "bash")
                              "/bin/bash"))
   (setq explicit-shell-file-name shell-file-name)
-  (with-eval-after-load 'vterm
-    (setq vterm-shell shell-file-name))
+
+  (use-package eat
+    :ensure t
+    :hook (eshell-load . eat-eshell-mode))
 #+end_src
 
 ** Simplify auto-save and backup features
@@ -276,6 +279,7 @@ Help, shell, REPL, and similar buffers don't need line numbers.
                 eshell-mode
                 shell-mode
                 term-mode
+                eat-mode
                 vterm-mode
                 cider-repl-mode
                 completion-list-mode))
