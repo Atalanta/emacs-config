@@ -876,7 +876,53 @@ FsAutoComplete comes from =dotnet tool install --global fsautocomplete=, as its 
 
 The mode needs two grammars, =fsharp= and =fsharp-signature=, pinned to the release its highlighting is written for. =fsharp-ts-mode-install-grammars= builds only the ones that are missing, so calling it whenever the mode loads costs nothing once they exist. That covers a new machine, a deleted =tree-sitter= directory or an Emacs upgrade, without the mode's own install prompt. =C-u M-x fsharp-ts-mode-install-grammars= rebuilds both.
 
+In buffers that explicitly open =Sprout=, give =describe=, =context=, and =it= distinct faces at the head of their computation-expression blocks. The hooks =beforeEach= and =afterEach= and the =pending= marker share one face, and Sprout's built-in assertions (=shouldEqual=, =shouldNotEqual=, =shouldBeTrue=, =shouldBeFalse=) get another, whether called directly or at the end of a =|>= pipeline. Strings and ordinary uses of those names retain the standard F# highlighting.
+
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-development-environment.el" :mkdirp yes
+  (defun sns-fsharp-sprout-buffer-p ()
+    "Return non-nil if this F# buffer opens Sprout."
+    (and (treesit-parser-list)
+         (treesit-query-capture
+          (treesit-buffer-root-node 'fsharp)
+          '(((import_decl (long_identifier :anchor (identifier) @name :anchor))
+             (:equal @name "Sprout"))))))
+
+  (defun sns-fsharp-sprout-font-lock ()
+    "Highlight Sprout suite forms in buffers that open Sprout."
+    (when (sns-fsharp-sprout-buffer-p)
+      (setq-local treesit-font-lock-settings
+                  (append treesit-font-lock-settings
+                          (treesit-font-lock-rules
+                           :language 'fsharp :feature 'sprout :override t
+                           '(((ce_expression
+                               :anchor (application_expression
+                                  :anchor (long_identifier_or_op (identifier) @font-lock-keyword-face)))
+                              (:equal @font-lock-keyword-face "describe"))
+                             ((ce_expression
+                               :anchor (application_expression
+                                  :anchor (long_identifier_or_op (identifier) @font-lock-type-face)))
+                              (:equal @font-lock-type-face "context"))
+                             ((ce_expression
+                               :anchor (application_expression
+                                  :anchor (long_identifier_or_op (identifier) @font-lock-function-name-face)))
+                              (:equal @font-lock-function-name-face "it"))
+                             ((ce_expression
+                               :anchor (long_identifier_or_op (identifier) @font-lock-preprocessor-face))
+                              (:match "\\`\\(?:before\\|after\\)Each\\'" @font-lock-preprocessor-face))
+                             ((application_expression
+                               :anchor (long_identifier_or_op (identifier) @font-lock-preprocessor-face))
+                              (:equal @font-lock-preprocessor-face "pending"))
+                             ((application_expression
+                               :anchor (long_identifier_or_op (identifier) @font-lock-warning-face))
+                              (:match "\\`should\\(?:Not\\)?Equal\\'\\|\\`shouldBe\\(?:True\\|False\\)\\'"
+                                      @font-lock-warning-face))
+                             ((infix_expression
+                               (infix_op) :anchor (long_identifier_or_op (identifier) @font-lock-warning-face) :anchor)
+                              (:match "\\`should\\(?:Not\\)?Equal\\'\\|\\`shouldBe\\(?:True\\|False\\)\\'"
+                                      @font-lock-warning-face))))))
+      (treesit-font-lock-recompute-features '(sprout))
+      (font-lock-flush)))
+
   (use-package fsharp-ts-mode
     :ensure t
     :custom
@@ -887,6 +933,7 @@ The mode needs two grammars, =fsharp= and =fsharp-signature=, pinned to the rele
            (fsharp-ts-mode . fsharp-ts-dotnet-mode)
            (fsharp-ts-mode . eglot-ensure)
            (fsharp-ts-mode . company-mode)
+           (fsharp-ts-mode . sns-fsharp-sprout-font-lock)
            (fsharp-ts-mode . prettify-symbols-mode))
     :config
     (fsharp-ts-mode-install-grammars)
