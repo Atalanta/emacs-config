@@ -397,6 +397,7 @@ My Roam commands are bound under =C-c r=:
 - =C-c r c= - capture a new node
 - =C-c r j= - open today's journal entry
 - =C-c r o= - capture an open loop
+- =C-c r v= - capture a Valorant note
 
 =org-roam-db-autosync-mode= keeps the link database current.
 
@@ -412,7 +413,8 @@ My Roam commands are bound under =C-c r=:
            ("C-c r i" . org-roam-node-insert)
            ("C-c r c" . org-roam-capture)
            ("C-c r j" . org-roam-dailies-goto-today)
-           ("C-c r o" . sns-roam-capture-open-loop))
+           ("C-c r o" . sns-roam-capture-open-loop)
+           ("C-c r v" . sns-roam-capture-valorant))
     :config
     (org-roam-db-autosync-mode))
 #+end_src
@@ -487,6 +489,125 @@ title, loop state, next action and creation date from these properties.
         (user-error "An open loop needs a title"))
       (org-roam-capture- :keys "o"
                          :node (org-roam-node-create :title title))))
+#+end_src
+
+*** Valorant
+
+=C-c r v= captures one play note under =~/roam/valorant/=. It asks
+for agent, map, site, side, and context, then opens the note for
+free text. The title is built as =Agent — Map Site, Side=, for
+example =Jett — Ascent A, Attack=. Context can be left blank; the
+notes body is where the actual writing goes.
+
+Agent and map complete from the current roster and map pool, and
+also accept a name that is not in the list. Site completes as
+=A=, =B=, or =C=, and also accepts another word. Side is Attack
+or Defense. The same fields are stored as properties. =KIND=
+stays unset: these are play notes, not slipbox claims.
+
+Selected text is included in the body. =C-c C-c= saves; =C-c C-k=
+aborts.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-knowledge-base.el"
+  (defvar sns-roam-valorant-agents
+    '("Astra" "Breach" "Brimstone" "Chamber" "Clove" "Cypher" "Deadlock"
+      "Fade" "Gekko" "Harbor" "Hush" "Iso" "Jett" "KAY/O" "Killjoy" "Miks"
+      "Neon" "Omen" "Phoenix" "Raze" "Reyna" "Sage" "Skye" "Sova" "Tejo"
+      "Veto" "Viper" "Vyse" "Waylay" "Yoru")
+    "Completion candidates for a Valorant note's agent.")
+
+  (defvar sns-roam-valorant-maps
+    '("Abyss" "Ascent" "Bind" "Breeze" "Corrode" "Fracture" "Haven"
+      "Icebox" "Lotus" "Pearl" "Split" "Summit" "Sunset")
+    "Completion candidates for a Valorant note's map.")
+
+  (defvar sns-roam-valorant-sites
+    '("A" "B" "C")
+    "Completion candidates for a Valorant note's bombsite.")
+
+  (defvar sns-roam-valorant-sides
+    '("Attack" "Defense")
+    "Completion candidates for a Valorant note's side.")
+
+  (defvar sns-roam-valorant-agent-history nil
+    "Minibuffer history for Valorant agent prompts.")
+
+  (defvar sns-roam-valorant-map-history nil
+    "Minibuffer history for Valorant map prompts.")
+
+  (defvar sns-roam-valorant-site-history nil
+    "Minibuffer history for Valorant site prompts.")
+
+  (defun sns-roam--valorant-field (prompt collection history &optional require-match)
+    "Read a one-line Valorant capture field.
+    PROMPT is the minibuffer label. COLLECTION and REQUIRE-MATCH are
+    passed to `completing-read', and HISTORY is the history variable.
+    Empty input is an error."
+    (let ((value (string-trim
+                  (completing-read (format "%s: " prompt)
+                                   collection nil require-match nil history))))
+      (when (string-empty-p value)
+        (user-error "%s is required" prompt))
+      value))
+
+  (defun sns-roam-capture-valorant ()
+    "Capture a Valorant note under valorant/.
+    Prompts for agent, map, site, side, and context. The title is
+    \"AGENT — MAP SITE, SIDE\". The notes body is free text; selected
+    text is included."
+    (interactive)
+    (require 'org-roam)
+    (let* ((agent (sns-roam--valorant-field
+                   "Agent" sns-roam-valorant-agents
+                   'sns-roam-valorant-agent-history))
+           (map (sns-roam--valorant-field
+                 "Map" sns-roam-valorant-maps
+                 'sns-roam-valorant-map-history))
+           (site (sns-roam--valorant-field
+                  "Site" sns-roam-valorant-sites
+                  'sns-roam-valorant-site-history))
+           (side (sns-roam--valorant-field
+                  "Side" sns-roam-valorant-sides nil t))
+           (context (string-trim (read-string "Context: ")))
+           (title (format "%s — %s %s, %s" agent map site side))
+           (org-capture-initial
+            (when (use-region-p)
+              (buffer-substring-no-properties (region-beginning) (region-end)))))
+      (make-directory (expand-file-name "valorant" sns-roam-directory) t)
+      ;; The head stays free of the prompted text. Org capture treats some
+      ;; "%..." sequences as template codes, so the fields are written into
+      ;; the note after the buffer exists.
+      (org-roam-capture-
+       :keys "v"
+       :node (org-roam-node-create :title title)
+       :templates
+       '(("v" "valorant" plain
+          "%i%?"
+          :target (file+head
+                   "valorant/%<%Y%m%d%H%M%S>-${slug}.org"
+                   ":PROPERTIES:\n:ID:      ${id}\n:CREATED: %U\n:END:\n#+title: pending\n\n")
+          :unnarrowed t)))
+      (let ((note-point (point-marker)))
+        (org-entry-put nil "AGENT" agent)
+        (org-entry-put nil "MAP" map)
+        (org-entry-put nil "SITE" site)
+        (org-entry-put nil "SIDE" side)
+        (org-entry-put nil "CONTEXT" context)
+        (goto-char (point-min))
+        (re-search-forward "^#\\+title: pending$")
+        (replace-match (concat "#+title: " title) t t)
+        (goto-char note-point)
+        (set-marker note-point nil))))
+
+  (with-eval-after-load 'org
+    (setf (alist-get "AGENT_ALL" org-global-properties nil nil #'equal)
+          (string-join sns-roam-valorant-agents " "))
+    (setf (alist-get "MAP_ALL" org-global-properties nil nil #'equal)
+          (string-join sns-roam-valorant-maps " "))
+    (setf (alist-get "SITE_ALL" org-global-properties nil nil #'equal)
+          (string-join sns-roam-valorant-sites " "))
+    (setf (alist-get "SIDE_ALL" org-global-properties nil nil #'equal)
+          (string-join sns-roam-valorant-sides " ")))
 #+end_src
 
 *** Daily journal
