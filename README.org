@@ -7,6 +7,8 @@ All changes go in this file. Tangling produces the actual =.el= files Emacs load
 
 * Instructions
 
+Use Emacs 31.1 or later. The =sns-roam-api= bridge requires it; an older Emacs can appear to finish installing that VC package despite its unsatisfied Emacs dependency.
+
 Clone to =~/.emacs.d=:
 
 #+BEGIN_EXAMPLE
@@ -25,6 +27,97 @@ First launch downloads and compiles packages, which takes a few minutes.
 To change the config: edit this file, then run =org-babel-tangle= (=C-c C-v t=). Only blocks with a =:tangle= header are written out.
 
 The first block written to each file starts with a =lexical-binding= cookie. Emacs reads the cookie only from a file's first line, and without it the file uses the older dynamic binding, which Emacs 31 warns about.
+
+** Bootstrap regression test
+
+Run this in a disposable checkout after tangling, with an isolated home directory. The first invocation installs packages into an empty =elpa/=; repeat the same command to test a second startup. It needs network access and the same external programs as normal startup.
+
+#+begin_example
+mkdir -p test-home/.emacs.d test-home/roam
+HOME="$PWD/test-home" emacs -Q --batch -l tests/bootstrap.el \
+  -f ert-run-tests-batch-and-exit
+#+end_example
+
+The test opens an Org buffer immediately after the Org configuration loads, before the later language configuration can hide a missing dependency. It also checks package installation, generic dispatch, Org highlighting, and Magit.
+
+#+begin_src emacs-lisp :tangle "tests/bootstrap.el" :mkdirp yes
+;;; -*- lexical-binding: t; -*-
+(require 'ert)
+(require 'package)
+(require 'seq)
+
+(defconst sns-bootstrap-test-root
+  (file-name-directory
+   (directory-file-name (file-name-directory load-file-name))))
+
+(ert-deftest sns-bootstrap-from-checkout ()
+  (let* ((user-emacs-directory sns-bootstrap-test-root)
+         (package-user-dir (expand-file-name "elpa" user-emacs-directory))
+         (org-checked nil)
+         (errors nil)
+         (check-seq
+          (lambda (fn &rest args)
+            (should-not (seq-empty-p '(1 2 3)))
+            (prog1 (apply fn args)
+              (should-not (seq-empty-p '(1 2 3))))))
+         (check-org
+          (lambda (&rest _)
+            (when (and (featurep 'sns-org-mode) (not org-checked))
+              (setq org-checked t)
+              (should (locate-library "texmathp"))
+              (with-temp-buffer
+                (org-mode)
+                (should org-cdlatex-mode)
+                (should visual-line-mode)))))
+         (record-error
+          (lambda (type message &optional level &rest _)
+            (when (memq level '(:error :emergency))
+              (push (list type message) errors)))))
+    (advice-add 'package-install :around check-seq)
+    (advice-add 'require :after check-org)
+    (advice-add 'display-warning :before record-error)
+    (unwind-protect
+        (progn
+          (load (expand-file-name "early-init.el" user-emacs-directory) nil t)
+          (package-initialize)
+          (load (expand-file-name "init.el" user-emacs-directory) nil t)
+          (should org-checked)
+          (should-not errors)
+          (should (seq-empty-p nil))
+          (should-not (seq-empty-p '(1 2 3)))
+          (should (require 'texmathp))
+          (should (require 'cdlatex))
+          (should (require 'lsp-mode))
+          (should (require 'magit))
+          (should (package-installed-p 'transient '(0 13)))
+          (should-not errors)
+          (dolist (entry package-alist)
+            (let ((desc (cadr entry)))
+              (dolist (requirement (package-desc-reqs desc))
+                (should
+                 (if (eq (car requirement) 'emacs)
+                     (version<= (package-version-join (cadr requirement))
+                                emacs-version)
+                   (package-installed-p (car requirement) (cadr requirement)))))
+              (should (file-exists-p
+                       (expand-file-name
+                        (format "%s-autoloads.el" (package-desc-name desc))
+                        (package-desc-dir desc))))))
+          (let* ((file (make-temp-file "bootstrap-" nil ".org" "* Heading\n"))
+                 (buffer (find-file-noselect file)))
+            (unwind-protect
+                (with-current-buffer buffer
+                  (should (eq major-mode 'org-mode))
+                  (should org-cdlatex-mode)
+                  (should visual-line-mode)
+                  (font-lock-ensure)
+                  (should (get-text-property 3 'face)))
+              (kill-buffer buffer)
+              (delete-file file))))
+      (advice-remove 'package-install check-seq)
+      (advice-remove 'require check-org)
+      (advice-remove 'display-warning record-error))))
+#+end_src
 
 * Overview
 
@@ -63,6 +156,9 @@ On machines where I use Nix, add the Nix profile to Emacs's =PATH=:
 
 #+begin_src emacs-lisp :tangle "init.el"
 ;;; -*- lexical-binding: t -*-
+(when (version< emacs-version "31.1")
+  (error "This configuration requires Emacs 31.1 or later (sns-roam-api)"))
+
 (defun setup-nix-path ()
   "Add Nix profile to Emacs environment."
   (let ((nix-bin (expand-file-name ".nix-profile/bin" (getenv "HOME"))))
@@ -350,11 +446,17 @@ Wrap long lines at word boundaries with =visual-line-mode=. Add an =org-tempo= s
 
 =org-cdlatex-mode= ships with Org and makes LaTeX quick to type: =`a= gives =\alpha=, =C-c {= inserts an environment, and =TAB= expands short templates. It needs the =cdlatex= package, which in turn uses =texmathp= from AUCTeX to tell when the cursor is in maths.
 
+Install AUCTeX before registering the Org hook: installing other packages (including LSP) can open Org buffers during compilation. The later AUCTeX declaration configures TeX editing.
+
 Write inline maths as =\(...\)= and display maths as =\[...\]=, as the Org manual recommends. =$= only counts as maths under narrow rules about the characters around it. Typing a symbol such as =`a= outside maths wraps it, and cdlatex wraps it in =$...$= unless told to use =\(...\)=.
 
 =C-c C-x C-l= previews the LaTeX fragments in a buffer as images. home-manager installs =latex= and =dvisvgm= (=config/z=). dvisvgm makes SVG, which stays sharp at any zoom on a Retina screen.
 
 #+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-org-mode.el"
+  (use-package texmathp
+    :ensure auctex
+    :defer t)
+
   (use-package cdlatex
     :ensure t
     :custom
