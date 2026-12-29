@@ -318,6 +318,77 @@ Each module installs and configures a related group of packages.
   (require 'sns-technical-writing)
   (require 'sns-feeds)
   (require 'sns-emacs-api)
+  (require 'sns-exwm)
+#+end_src
+
+** EXWM
+
+EXWM lets Emacs manage other X applications. Set =EMACS_MANAGE_DESKTOP=1= in the machine's X session startup to request it. Ordinary Emacs sessions do not install or activate EXWM. A requested session requires a graphical X display; otherwise startup reports an error.
+
+On machines where Emacs manages the desktop, end =~/.xinitrc= with:
+
+#+begin_example
+export EMACS_MANAGE_DESKTOP=1
+exec emacs
+#+end_example
+
+From the console, plain =startx= starts EXWM. Keep keyboard and display settings before these commands. Exit the current graphical session before starting another on the same display.
+
+=s-= means the Super key (usually the Windows key):
+
+- =s-<return>=: open Alacritty.
+- =s-&=: launch an application by command.
+- =s-w=: choose a workspace; =s-0= through =s-9= select or create one.
+- =s-r=: return an X application to EXWM's line mode.
+- =C-c C-k=: give an X application direct keyboard input (char mode).
+- =C-x b=: switch between Emacs buffers and managed X applications.
+
+The session flag is removed from the environment before launching applications, so a child Emacs does not try to become another window manager.
+
+#+begin_src emacs-lisp :tangle "sns-emacs-modules/sns-exwm.el" :mkdirp yes
+;;; -*- lexical-binding: t -*-
+  (defun sns-exwm-launch (command)
+    "Launch an application using COMMAND."
+    (interactive (list (read-shell-command "Run: ")))
+    (start-process-shell-command command nil command))
+
+  (defun sns-exwm-terminal ()
+    "Open an Alacritty terminal."
+    (interactive)
+    (start-process "alacritty" nil "alacritty"))
+
+  (defun sns-exwm-rename-buffer ()
+    "Name a managed buffer after its application and window title."
+    (exwm-workspace-rename-buffer
+     (format "%s: %s" (or exwm-class-name "X") (or exwm-title ""))))
+
+  (when (equal (getenv "EMACS_MANAGE_DESKTOP") "1")
+    (setenv "EMACS_MANAGE_DESKTOP" nil)
+    (unless (eq window-system 'x)
+      (error "EXWM cannot manage this display: a graphical X11 session is required"))
+    (use-package exwm
+      :ensure t
+      :demand t
+      :custom
+      (exwm-workspace-number 4)
+      (exwm-input-global-keys
+       `((,(kbd "s-r") . exwm-reset)
+         (,(kbd "s-w") . exwm-workspace-switch)
+         (,(kbd "s-<return>") . sns-exwm-terminal)
+         (,(kbd "s-&") . sns-exwm-launch)
+         ,@(mapcar
+            (lambda (i)
+              `(,(kbd (format "s-%d" i)) .
+                (lambda ()
+                  (interactive)
+                  (exwm-workspace-switch-create ,i))))
+            (number-sequence 0 9))))
+      :hook ((exwm-update-class . sns-exwm-rename-buffer)
+             (exwm-update-title . sns-exwm-rename-buffer))
+      :config
+      (exwm-wm-mode 1)))
+
+  (provide 'sns-exwm)
 #+end_src
 
 ** Look and Feel
