@@ -16,7 +16,9 @@ elpa/
 # Runtime and session files
 .lsp-session-v1
 bookmarks
+bookmarks.eld
 projects
+projects.eld
 tramp
 network-security.data
 org-roam.db
