@@ -1474,6 +1474,247 @@ A toggle for prose-friendly display: wider margins, extra line spacing, no line 
         (message "Readable view enabled")))))
 #+end_src
 
+*** Perilous writing
+
+A timed writing sprint, after Sameer Ismail's Obsidian plugin of the
+same name. =M-x sns-perilous-writing-short= is five minutes,
+=sns-perilous-writing-long= is ten, and =sns-perilous-writing-custom=
+asks for a length. A bar appears in the header line. The clock starts
+on the next inserted character.
+
+Five seconds without a new character deletes everything added since
+the sprint began, and clears the undo list for that buffer. Text that
+was already there stays. A warning shows after two seconds of
+inactivity. Backspace and other deletions do not reset the clock;
+they are refused. Finishing the sprint keeps the text. The bar stays
+until =sns-perilous-writing-clear=, which refuses to run while the
+clock is going.
+
+#+begin_src emacs-lisp :tangle "sns-lisp/sns-functions.el" :mkdirp yes
+(defgroup sns-perilous-writing nil
+  "Timed writing that deletes an abandoned sprint."
+  :group 'editing)
+
+(defvar sns-perilous-short-minutes 5
+  "Length of a short perilous writing sprint, in minutes.")
+
+(defvar sns-perilous-long-minutes 10
+  "Length of a long perilous writing sprint, in minutes.")
+
+(defvar sns-perilous--session nil
+  "Buffer whose perilous writing sprint is current.")
+
+(defvar sns-perilous--timer nil
+  "Timer that advances the current perilous writing sprint.")
+
+(defface sns-perilous-track
+  '((t :inherit header-line))
+  "Face for the unfilled part of the perilous writing bar."
+  :group 'sns-perilous-writing)
+
+(defface sns-perilous-bar
+  '((t :background "#9a9a9a"))
+  "Face for perilous writing progress."
+  :group 'sns-perilous-writing)
+
+(defface sns-perilous-bar-warning
+  '((t :inherit warning))
+  "Face for a perilous writing sprint about to fail."
+  :group 'sns-perilous-writing)
+
+(defface sns-perilous-bar-success
+  '((t :inherit success))
+  "Face for a finished perilous writing sprint."
+  :group 'sns-perilous-writing)
+
+(defface sns-perilous-bar-failure
+  '((t :inherit error))
+  "Face for a failed perilous writing sprint."
+  :group 'sns-perilous-writing)
+
+(defvar-local sns-perilous--state nil)
+(defvar-local sns-perilous--snapshot nil)
+(defvar-local sns-perilous--origin nil)
+(defvar-local sns-perilous--length nil)
+(defvar-local sns-perilous--started nil)
+(defvar-local sns-perilous--last-event nil)
+(defvar-local sns-perilous--warning nil)
+
+(defun sns-perilous--busy-p ()
+  "Return non-nil when a sprint is waiting or running."
+  (and (buffer-live-p sns-perilous--session)
+       (with-current-buffer sns-perilous--session
+         (memq sns-perilous--state '(initialised running)))))
+
+(defun sns-perilous--cancel-timer ()
+  "Stop the sprint timer."
+  (when sns-perilous--timer
+    (cancel-timer sns-perilous--timer)
+    (setq sns-perilous--timer nil)))
+
+(defun sns-perilous--unhook ()
+  "Remove the sprint's buffer hooks."
+  (remove-hook 'before-change-functions #'sns-perilous--before-change t)
+  (remove-hook 'after-change-functions #'sns-perilous--after-change t)
+  (remove-hook 'kill-buffer-hook #'sns-perilous--on-kill t))
+
+(defun sns-perilous--header ()
+  "Return the header-line contents for the current sprint."
+  (if (eq sns-perilous--state 'initialised)
+      (propertize " Perilous writing — type to begin " 'face 'sns-perilous-track)
+    (let* ((frac (cond
+                  ((eq sns-perilous--state 'running)
+                   (min 1.0 (/ (- (float-time) sns-perilous--started)
+                               sns-perilous--length)))
+                  ((memq sns-perilous--state '(success failure)) 1.0)
+                  (t 0)))
+           (cols (max 1 (window-body-width)))
+           (filled (max 0 (min cols (round (* frac cols)))))
+           (face (cond
+                  ((eq sns-perilous--state 'success) 'sns-perilous-bar-success)
+                  ((eq sns-perilous--state 'failure) 'sns-perilous-bar-failure)
+                  (sns-perilous--warning 'sns-perilous-bar-warning)
+                  (t 'sns-perilous-bar))))
+      (concat (propertize (make-string filled ?\s) 'face face)
+              (propertize (make-string (- cols filled) ?\s)
+                          'face 'sns-perilous-track)))))
+
+(defun sns-perilous--before-change (beg end)
+  "Refuse deletions while a sprint is waiting or running.
+BEG and END are the range about to change."
+  (when (and (memq sns-perilous--state '(initialised running))
+             (> end beg))
+    (user-error "Perilous writing ignores deletions")))
+
+(defun sns-perilous--after-change (beg end prev-len)
+  "Count an insertion as writing. BEG, END and PREV-LEN describe it."
+  (when (and (memq sns-perilous--state '(initialised running))
+             (= prev-len 0)
+             (> end beg))
+    (if (eq sns-perilous--state 'initialised)
+        (setq sns-perilous--state 'running
+              sns-perilous--started (float-time)
+              sns-perilous--last-event (float-time)
+              sns-perilous--warning nil)
+      (setq sns-perilous--last-event (float-time)
+            sns-perilous--warning nil))
+    (force-mode-line-update)))
+
+(defun sns-perilous--restore ()
+  "Put the buffer back to its pre-sprint text and drop its undo list."
+  (let ((inhibit-read-only t))
+    (delete-region (point-min) (point-max))
+    (insert sns-perilous--snapshot)
+    (goto-char (max (point-min)
+                    (min sns-perilous--origin (point-max)))))
+  (setq buffer-undo-list nil))
+
+(defun sns-perilous--finish (state)
+  "End the sprint as STATE and leave the bar in place."
+  (setq sns-perilous--state state
+        sns-perilous--warning nil)
+  (sns-perilous--cancel-timer)
+  (sns-perilous--unhook)
+  (force-mode-line-update))
+
+(defun sns-perilous--tick ()
+  "Advance the sprint, or end it."
+  (when (buffer-live-p sns-perilous--session)
+    (with-current-buffer sns-perilous--session
+      (when (eq sns-perilous--state 'running)
+        (let ((idle (- (float-time) sns-perilous--last-event))
+              (elapsed (- (float-time) sns-perilous--started)))
+          (cond
+           ((>= elapsed sns-perilous--length)
+            (sns-perilous--finish 'success)
+            (message "Perilous writing: kept."))
+           ((>= idle 5)
+            (sns-perilous--finish 'failure)
+            (sns-perilous--restore)
+            (message "Perilous writing: in-session text deleted."))
+           ((>= idle 2)
+            (setq sns-perilous--warning t)
+            (force-mode-line-update))
+           (t
+            (when sns-perilous--warning
+              (setq sns-perilous--warning nil))
+            (force-mode-line-update))))))))
+
+(defun sns-perilous--on-kill ()
+  "Stop a sprint whose buffer is dying. The text is left as it is."
+  (when (eq (current-buffer) sns-perilous--session)
+    (sns-perilous--cancel-timer)
+    (setq sns-perilous--state nil
+          sns-perilous--session nil)))
+
+(defun sns-perilous--clear-local ()
+  "Remove this buffer's sprint bar and hooks."
+  (sns-perilous--unhook)
+  (kill-local-variable 'header-line-format)
+  (setq sns-perilous--state nil
+        sns-perilous--snapshot nil)
+  (when (eq (current-buffer) sns-perilous--session)
+    (setq sns-perilous--session nil))
+  (force-mode-line-update))
+
+(defun sns-perilous--start (seconds)
+  "Begin a perilous writing sprint of SECONDS in the current buffer."
+  (when (sns-perilous--busy-p)
+    (user-error "A perilous writing sprint is already in progress"))
+  (when (buffer-live-p sns-perilous--session)
+    (with-current-buffer sns-perilous--session
+      (sns-perilous--clear-local)))
+  (sns-perilous--cancel-timer)
+  (setq sns-perilous--session (current-buffer))
+  (setq-local sns-perilous--state 'initialised
+              sns-perilous--snapshot (buffer-substring-no-properties
+                                      (point-min) (point-max))
+              sns-perilous--origin (point)
+              sns-perilous--length seconds
+              sns-perilous--started nil
+              sns-perilous--last-event nil
+              sns-perilous--warning nil
+              header-line-format '(:eval (sns-perilous--header)))
+  (add-hook 'before-change-functions #'sns-perilous--before-change nil t)
+  (add-hook 'after-change-functions #'sns-perilous--after-change nil t)
+  (add-hook 'kill-buffer-hook #'sns-perilous--on-kill nil t)
+  (setq sns-perilous--timer (run-with-timer 0.1 0.1 #'sns-perilous--tick))
+  (force-mode-line-update)
+  (message "Perilous writing: type to begin. Five idle seconds deletes the sprint."))
+
+(defun sns-perilous-writing-short ()
+  "Start a short perilous writing sprint.
+The length is `sns-perilous-short-minutes'."
+  (interactive)
+  (sns-perilous--start (* sns-perilous-short-minutes 60)))
+
+(defun sns-perilous-writing-long ()
+  "Start a long perilous writing sprint.
+The length is `sns-perilous-long-minutes'."
+  (interactive)
+  (sns-perilous--start (* sns-perilous-long-minutes 60)))
+
+(defun sns-perilous-writing-custom (minutes)
+  "Start a perilous writing sprint of MINUTES."
+  (interactive (list (read-number "Minutes: ")))
+  (unless (and (numberp minutes) (> minutes 0))
+    (user-error "Session length must be a positive number of minutes"))
+  (sns-perilous--start (* minutes 60)))
+
+(defun sns-perilous-writing-clear ()
+  "Remove the perilous writing bar.
+Refuses while a sprint is running. Text is kept."
+  (interactive)
+  (let ((buffer (if (buffer-live-p sns-perilous--session)
+                    sns-perilous--session
+                  (current-buffer))))
+    (with-current-buffer buffer
+      (when (eq sns-perilous--state 'running)
+        (user-error "A perilous writing sprint is in progress"))
+      (sns-perilous--cancel-timer)
+      (sns-perilous--clear-local))))
+#+end_src
+
 *** Make available
 
 #+begin_src emacs-lisp :tangle "sns-lisp/sns-functions.el" :mkdirp yes
